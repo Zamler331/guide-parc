@@ -175,13 +175,15 @@ export default function InteractiveMap({
   points,
   opening,
   mapSrc = "/map.png",
+  initialFilter = "all",
 }: {
   points: any[]
   opening: any
   mapSrc?: string
+  initialFilter?: "all" | "restaurant"
 }) {
   const appearance = useAppearance()
-  const [filter, setFilter] = useState("all")
+  const [filter, setFilter] = useState<string>(initialFilter)
   const [selectedPoint, setSelectedPoint] = useState<any | null>(null)
   const [scale, setScale] = useState(1.2)
 
@@ -220,6 +222,7 @@ export default function InteractiveMap({
               <button
                 key={type.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   setFilter(type.value)
                   setSelectedPoint(null)

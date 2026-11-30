@@ -252,6 +252,7 @@ export default function OfflineSync() {
         ])
 
         await saveRemoteImagesOffline([
+          appearanceData.home.backgroundImageUrl,
           appearanceData.home.mascotImageUrl,
           appearanceData.home.logoImageUrl,
           appearanceData.map.attractionIconUrl,

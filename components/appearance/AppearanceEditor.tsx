@@ -1,8 +1,11 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useRef, useState } from "react"
 import type { PointerEvent, ReactNode } from "react"
 import { useRouter } from "next/navigation"
+import { ChevronLeft, ChevronRight } from "lucide-react"
+import HomeLayout, { HomeShortcutFace, homeElementStyle } from "@/components/home/HomeLayout"
+import TodayOpeningCard from "@/components/opening/TodayOpeningCard"
 import Card from "@/components/ui/Card"
 import PrimaryButton from "@/components/ui/PrimaryButton"
 import { saveToCache } from "@/lib/offline-cache"
@@ -13,11 +16,17 @@ import {
   DEFAULT_APPEARANCE_SETTINGS,
   FontChoice,
   HOME_BUTTONS,
+  HOME_BUTTON_ICONS,
+  HomeButtonAppearance,
+  HomeButtonIcon,
+  HomeButtonKey,
+  HomeDecoration,
   HomeElementAppearance,
   MAP_POINT_TYPES,
   VisualProfile,
   VisualProfileStatus,
   mergeAppearanceSettings,
+  swapHomeButtons,
 } from "@/lib/appearance-defaults"
 
 type AppearanceSection = "studio" | "home" | "map"
@@ -68,26 +77,6 @@ function statusLabel(status: VisualProfileStatus) {
   return "Brouillon"
 }
 
-function getFontFamily(choice: FontChoice) {
-  switch (choice) {
-    case "rounded":
-      return "var(--font-heading), ui-rounded, system-ui, sans-serif"
-    case "serif":
-      return "Georgia, Cambria, 'Times New Roman', serif"
-    case "mono":
-      return "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
-    default:
-      return "var(--font-body), system-ui, sans-serif"
-  }
-}
-
-function elementStyle(element: HomeElementAppearance) {
-  return {
-    transform: `translate(${element.offsetX}px, ${element.offsetY}px) scale(${element.scale})`,
-    transformOrigin: "center",
-  }
-}
-
 export default function AppearanceEditor({
   settings,
   profiles,
@@ -117,21 +106,12 @@ export default function AppearanceEditor({
     mergeAppearanceSettings(firstProfile.settings)
   )
   const [section, setSection] = useState<AppearanceSection>("studio")
+  const [selectedShortcut, setSelectedShortcut] = useState<HomeButtonKey>("map")
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState("")
 
   const activeProfile =
     profileList.find((profile) => profile.id === activeId) || profileList[0]
-
-  const previewGradient = useMemo(
-    () =>
-      `linear-gradient(135deg, ${appearance.home.backgroundFrom}, ${appearance.home.backgroundVia}, ${appearance.home.backgroundTo})`,
-    [
-      appearance.home.backgroundFrom,
-      appearance.home.backgroundVia,
-      appearance.home.backgroundTo,
-    ]
-  )
 
   function selectProfile(id: string) {
     const nextProfile = profileList.find((profile) => profile.id === id)
@@ -195,10 +175,10 @@ export default function AppearanceEditor({
     }))
   }
 
-  function updateHomeButton(
-    key: string,
-    field: "label" | "backgroundColor" | "shadowColor" | "textColor",
-    value: string
+  function updateHomeButton<Field extends keyof HomeButtonAppearance>(
+    key: HomeButtonKey,
+    field: Field,
+    value: HomeButtonAppearance[Field]
   ) {
     setAppearance((current) => ({
       ...current,
@@ -207,10 +187,20 @@ export default function AppearanceEditor({
         buttons: {
           ...current.home.buttons,
           [key]: {
-            ...current.home.buttons[key as keyof typeof current.home.buttons],
+            ...current.home.buttons[key],
             [field]: value,
           },
         },
+      },
+    }))
+  }
+
+  function reorderShortcuts(from: HomeButtonKey, to: HomeButtonKey) {
+    setAppearance((current) => ({
+      ...current,
+      home: {
+        ...current.home,
+        buttonOrder: swapHomeButtons(current.home.buttonOrder, from, to),
       },
     }))
   }
@@ -415,8 +405,8 @@ export default function AppearanceEditor({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_23rem]">
-      <div className="space-y-5">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_23rem] xl:grid-rows-[auto_1fr] xl:items-start">
+      <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
         <ProfileBar
           profiles={profileList}
           activeProfile={activeProfile}
@@ -427,6 +417,12 @@ export default function AppearanceEditor({
           onArchiveProfile={archiveProfile}
           saving={saving}
         />
+
+        {message && (
+          <p role="status" className="rounded-lg bg-gray-100 px-4 py-3 text-sm font-bold text-gray-700">
+            {message}
+          </p>
+        )}
 
         <Card className="p-3">
           <div className="flex gap-2 overflow-x-auto">
@@ -444,7 +440,9 @@ export default function AppearanceEditor({
             </TabButton>
           </div>
         </Card>
+      </div>
 
+      <div className={`min-w-0 space-y-5 ${section === "studio" ? "order-1" : ""} xl:order-none xl:col-start-1 xl:row-start-2`}>
         {section === "studio" && (
           <StudioForm
             appearance={appearance}
@@ -457,7 +455,6 @@ export default function AppearanceEditor({
           <HomeAppearanceForm
             appearance={appearance}
             updateHome={updateHome}
-            updateHomeButton={updateHomeButton}
           />
         )}
 
@@ -470,11 +467,21 @@ export default function AppearanceEditor({
         )}
       </div>
 
-      <aside className="space-y-4">
+      <aside className="min-w-0 space-y-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
         <HomePreview
           appearance={appearance}
-          previewGradient={previewGradient}
           updateHomeElement={updateHomeElement}
+          selectedShortcut={selectedShortcut}
+          onSelectShortcut={setSelectedShortcut}
+          onReorder={reorderShortcuts}
+        />
+
+        <ShortcutSettings
+          home={appearance.home}
+          selected={selectedShortcut}
+          onSelect={setSelectedShortcut}
+          onReorder={reorderShortcuts}
+          onChange={updateHomeButton}
         />
 
         <Card className="p-4">
@@ -484,11 +491,6 @@ export default function AppearanceEditor({
           </p>
         </Card>
 
-        {message && (
-          <p className="rounded-2xl bg-gray-100 px-4 py-3 text-sm font-bold text-gray-600">
-            {message}
-          </p>
-        )}
       </aside>
     </div>
   )
@@ -624,7 +626,7 @@ function TextInput({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
-      className="w-full rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:border-gray-900"
+      className="w-full min-w-0 rounded-2xl border border-gray-200 bg-white px-4 py-3 text-sm font-bold text-gray-900 outline-none focus:border-gray-900"
     />
   )
 }
@@ -632,12 +634,14 @@ function TextInput({
 function ColorInput({
   value,
   onChange,
+  compact = false,
 }: {
   value: string
   onChange: (value: string) => void
+  compact?: boolean
 }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className={compact ? "flex flex-col items-start gap-1.5 [&_input:not([type=color])]:px-2" : "flex items-center gap-3"}>
       <input
         type="color"
         value={value.startsWith("#") ? value : "#ffffff"}
@@ -809,17 +813,11 @@ function StudioForm({
 function HomeAppearanceForm({
   appearance,
   updateHome,
-  updateHomeButton,
 }: {
   appearance: AppearanceSettings
   updateHome: <Key extends keyof AppearanceSettings["home"]>(
     key: Key,
     value: AppearanceSettings["home"][Key]
-  ) => void
-  updateHomeButton: (
-    key: string,
-    field: "label" | "backgroundColor" | "shadowColor" | "textColor",
-    value: string
   ) => void
 }) {
   return (
@@ -851,6 +849,25 @@ function HomeAppearanceForm({
       <Card className="p-5">
         <h2 className="text-xl font-black text-gray-950">Fond et couleurs</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-3">
+          <Field label="Image de fond">
+            <TextInput
+              value={appearance.home.backgroundImageUrl}
+              onChange={(value) => updateHome("backgroundImageUrl", value)}
+              placeholder="https://..."
+            />
+          </Field>
+          <Field label="Décor saisonnier">
+            <select
+              value={appearance.home.decoration}
+              onChange={(event) => updateHome("decoration", event.target.value as HomeDecoration)}
+              className="min-h-12 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-900"
+            >
+              <option value="none">Aucun</option>
+              <option value="snow">Neige</option>
+              <option value="leaves">Feuilles d'automne</option>
+              <option value="sparkles">Étincelles</option>
+            </select>
+          </Field>
           <Field label="Couleur haute">
             <ColorInput
               value={appearance.home.backgroundFrom}
@@ -917,54 +934,6 @@ function HomeAppearanceForm({
         </div>
       </Card>
 
-      <Card className="p-5">
-        <h2 className="text-xl font-black text-gray-950">Boutons accueil</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {HOME_BUTTONS.map((button) => {
-            const buttonStyle = appearance.home.buttons[button.key]
-
-            return (
-              <div key={button.key} className="rounded-2xl bg-gray-50 p-4">
-                <h3 className="font-black text-gray-900">{button.label}</h3>
-                <div className="mt-3 space-y-3">
-                  <Field label="Texte du bouton">
-                    <TextInput
-                      value={buttonStyle.label}
-                      onChange={(value) =>
-                        updateHomeButton(button.key, "label", value)
-                      }
-                    />
-                  </Field>
-                  <Field label="Fond">
-                    <ColorInput
-                      value={buttonStyle.backgroundColor}
-                      onChange={(value) =>
-                        updateHomeButton(button.key, "backgroundColor", value)
-                      }
-                    />
-                  </Field>
-                  <Field label="Texte">
-                    <ColorInput
-                      value={buttonStyle.textColor}
-                      onChange={(value) =>
-                        updateHomeButton(button.key, "textColor", value)
-                      }
-                    />
-                  </Field>
-                  <Field label="Ombre">
-                    <TextInput
-                      value={buttonStyle.shadowColor}
-                      onChange={(value) =>
-                        updateHomeButton(button.key, "shadowColor", value)
-                      }
-                    />
-                  </Field>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </Card>
     </div>
   )
 }
@@ -1047,38 +1016,31 @@ function DraggablePreviewElement({
   onChange: (element: HomeElementAppearance) => void
   children: ReactNode
 }) {
+  const drag = useRef<{ id: number; x: number; y: number; element: HomeElementAppearance } | null>(null)
+
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
-    const target = event.target as HTMLElement
-    if (target.closest("button,input,select,textarea,a")) return
-
+    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button,input,select,textarea,a")) return
     event.preventDefault()
-    const startX = event.clientX
-    const startY = event.clientY
-    const startElement = element
-
-    function handlePointerMove(moveEvent: globalThis.PointerEvent) {
-      onChange({
-        ...startElement,
-        offsetX: Math.round(startElement.offsetX + moveEvent.clientX - startX),
-        offsetY: Math.round(startElement.offsetY + moveEvent.clientY - startY),
-      })
-    }
-
-    function handlePointerUp() {
-      window.removeEventListener("pointermove", handlePointerMove)
-      window.removeEventListener("pointerup", handlePointerUp)
-    }
-
-    window.addEventListener("pointermove", handlePointerMove)
-    window.addEventListener("pointerup", handlePointerUp)
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, element }
+    event.currentTarget.setPointerCapture(event.pointerId)
   }
 
   return (
     <div
-      className={`group touch-none cursor-move rounded-2xl outline outline-2 outline-transparent transition hover:outline-white/70 ${className}`}
+      className={`touch-none cursor-move outline outline-2 outline-transparent hover:outline-white/70 ${className}`}
       onPointerDown={handlePointerDown}
-      style={elementStyle(element)}
-      title="Glisser pour deplacer"
+      onPointerMove={(event) => {
+        const start = drag.current
+        if (!start || start.id !== event.pointerId) return
+
+        onChange({
+          ...start.element,
+          offsetX: Math.round(start.element.offsetX + event.clientX - start.x),
+          offsetY: Math.round(start.element.offsetY + event.clientY - start.y),
+        })
+      }}
+      onLostPointerCapture={() => { drag.current = null }}
+      style={homeElementStyle(element)}
     >
       {children}
     </div>
@@ -1087,132 +1049,138 @@ function DraggablePreviewElement({
 
 function HomePreview({
   appearance,
-  previewGradient,
   updateHomeElement,
+  selectedShortcut,
+  onSelectShortcut,
+  onReorder,
 }: {
   appearance: AppearanceSettings
-  previewGradient: string
   updateHomeElement: (
     key: keyof AppearanceSettings["home"]["layout"],
     value: HomeElementAppearance
   ) => void
+  selectedShortcut: HomeButtonKey
+  onSelectShortcut: (key: HomeButtonKey) => void
+  onReorder: (from: HomeButtonKey, to: HomeButtonKey) => void
 }) {
   const home = appearance.home
+  const preview = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; from: HomeButtonKey; x: number; y: number } | null>(null)
+  const [dropTarget, setDropTarget] = useState<HomeButtonKey | null>(null)
+
+  function getDropTarget(event: PointerEvent<HTMLButtonElement>) {
+    const start = drag.current
+    if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6) return null
+
+    const tile = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>("[data-home-shortcut]")
+    const key = tile?.dataset.homeShortcut as HomeButtonKey | undefined
+    return tile && preview.current?.contains(tile) && key && key !== start.from ? key : null
+  }
+
+  function resetDrag() {
+    drag.current = null
+    setDropTarget(null)
+  }
 
   return (
     <Card className="overflow-hidden p-0">
       <div className="p-4">
-        <p className="text-xs font-black uppercase text-gray-400">
-          Apercu mobile
-        </p>
+        <p className="text-xs font-black uppercase text-gray-500">Aperçu mobile</p>
         <h2 className="mt-1 text-xl font-black text-gray-950">Accueil</h2>
       </div>
-      <div className="mx-auto mb-4 h-[34rem] w-[18rem] overflow-hidden rounded-[2rem] border-4 border-gray-950 bg-white shadow-xl">
-        <div
-          className="relative flex h-full flex-col items-center overflow-hidden px-3 py-3 text-center"
-          style={{
-            background: previewGradient,
-            fontFamily: getFontFamily(home.typography.bodyFont),
-          }}
-        >
-          {home.layout.heading.visible && (
+      <div ref={preview} className="mx-auto mb-4 h-[35rem] w-[22rem] max-w-[calc(100%_-_1.5rem)] overflow-hidden rounded-[1.35rem] border-4 border-gray-950 bg-white shadow-lg">
+        <HomeLayout
+          home={home}
+          status={<TodayOpeningCard opening={null} />}
+          install={<div className="rounded-lg border border-white/25 bg-white/15 px-3 py-2 text-sm font-bold">Installer l'application</div>}
+          renderBlock={(key, className, content) => (
             <DraggablePreviewElement
-              element={home.layout.heading}
-              className="relative z-10 px-2 py-1"
-              onChange={(element) => updateHomeElement("heading", element)}
+              className={className}
+              element={home.layout[key]}
+              onChange={(element) => updateHomeElement(key, element)}
             >
-              <p
-                className="text-[10px] font-black uppercase"
-                style={{ color: home.eyebrowColor }}
-              >
-                {home.eyebrowText}
-              </p>
-              <p
-                className="mt-1 text-2xl font-black leading-none"
-                style={{
-                  color: home.titleColor,
-                  fontFamily: getFontFamily(home.typography.headingFont),
-                }}
-              >
-                {home.title}
-              </p>
-              <p
-                className="mt-1 text-xs font-bold"
-                style={{ color: home.subtitleColor }}
-              >
-                {home.subtitle}
-              </p>
+              {content}
             </DraggablePreviewElement>
           )}
-
-          {home.layout.installButton.visible && (
-            <DraggablePreviewElement
-              element={home.layout.installButton}
-              className="relative z-20 mt-3 rounded-full bg-white/90 px-3 py-2 text-[10px] font-black text-gray-900"
-              onChange={(element) => updateHomeElement("installButton", element)}
+          renderShortcut={(key) => (
+            <button
+              key={key}
+              type="button"
+              data-home-shortcut={key}
+              className={`touch-none cursor-grab outline-offset-2 focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing ${dropTarget === key ? "outline-2 outline-amber-300" : selectedShortcut === key ? "outline-2 outline-white" : ""}`}
+              aria-pressed={selectedShortcut === key}
+              onClick={() => onSelectShortcut(key)}
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0) return
+                drag.current = { id: event.pointerId, from: key, x: event.clientX, y: event.clientY }
+                event.currentTarget.setPointerCapture(event.pointerId)
+              }}
+              onPointerMove={(event) => setDropTarget(getDropTarget(event))}
+              onPointerUp={(event) => {
+                const target = getDropTarget(event)
+                if (target) {
+                  onReorder(key, target)
+                  onSelectShortcut(key)
+                }
+                resetDrag()
+              }}
+              onLostPointerCapture={resetDrag}
             >
-              Installer l'application
-            </DraggablePreviewElement>
+              <HomeShortcutFace home={home} shortcut={key} />
+            </button>
           )}
-
-          {home.layout.mascot.visible && (
-            <DraggablePreviewElement
-              element={home.layout.mascot}
-              className="relative z-10 flex min-h-0 flex-1 items-center"
-              onChange={(element) => updateHomeElement("mascot", element)}
-            >
-              <img
-                src={home.mascotImageUrl}
-                alt=""
-                className="max-h-72 object-contain drop-shadow-2xl"
-              />
-            </DraggablePreviewElement>
-          )}
-
-          {home.layout.buttons.visible && (
-            <DraggablePreviewElement
-              element={home.layout.buttons}
-              className="relative z-20 -mt-12 grid w-full grid-cols-2 gap-2"
-              onChange={(element) => updateHomeElement("buttons", element)}
-            >
-              {HOME_BUTTONS.map((button) => {
-                const buttonStyle = home.buttons[button.key]
-
-                return (
-                  <div
-                    key={button.key}
-                    className="rounded-2xl px-2 py-3 text-[11px] font-black"
-                    style={{
-                      backgroundColor: buttonStyle.backgroundColor,
-                      color: buttonStyle.textColor,
-                    }}
-                  >
-                    {buttonStyle.label || button.label}
-                  </div>
-                )
-              })}
-            </DraggablePreviewElement>
-          )}
-
-          {home.layout.logo.visible && (
-            <DraggablePreviewElement
-              element={home.layout.logo}
-              className="relative z-20 mt-2"
-              onChange={(element) => updateHomeElement("logo", element)}
-            >
-              <div
-                className="absolute inset-0 rounded-full blur-lg"
-                style={{ background: home.logoGlowColor }}
-              />
-              <img
-                src={home.logoImageUrl}
-                alt=""
-                className="relative h-10 object-contain"
-              />
-            </DraggablePreviewElement>
-          )}
-        </div>
+        />
       </div>
+    </Card>
+  )
+}
+
+function ShortcutSettings({ home, selected, onSelect, onReorder, onChange }: {
+  home: AppearanceSettings["home"]
+  selected: HomeButtonKey
+  onSelect: (key: HomeButtonKey) => void
+  onReorder: (from: HomeButtonKey, to: HomeButtonKey) => void
+  onChange: <Field extends keyof HomeButtonAppearance>(key: HomeButtonKey, field: Field, value: HomeButtonAppearance[Field]) => void
+}) {
+  const shortcut = home.buttons[selected]
+  const index = home.buttonOrder.indexOf(selected)
+  const inputClass = "min-h-11 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-900"
+  const arrowClass = "grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-gray-200 text-gray-800 hover:bg-gray-100 disabled:opacity-35"
+
+  return (
+    <Card className="space-y-3 p-4">
+      <h2 className="text-lg font-black text-gray-950">Raccourcis</h2>
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <Field label="Raccourci sélectionné">
+            <select className={inputClass} value={selected} onChange={(event) => onSelect(event.target.value as HomeButtonKey)}>
+              {home.buttonOrder.map((key, position) => <option key={key} value={key}>{position + 1}. {HOME_BUTTONS[key].label}</option>)}
+            </select>
+          </Field>
+        </div>
+        <button type="button" className={arrowClass} disabled={index <= 0} onClick={() => onReorder(selected, home.buttonOrder[index - 1])} aria-label="Déplacer vers la case précédente" title="Case précédente">
+          <ChevronLeft size={20} aria-hidden="true" />
+        </button>
+        <button type="button" className={arrowClass} disabled={index >= home.buttonOrder.length - 1} onClick={() => onReorder(selected, home.buttonOrder[index + 1])} aria-label="Déplacer vers la case suivante" title="Case suivante">
+          <ChevronRight size={20} aria-hidden="true" />
+        </button>
+      </div>
+      <Field label="Texte du bouton">
+        <TextInput value={shortcut.label} onChange={(value) => onChange(selected, "label", value)} />
+      </Field>
+      <Field label="Icône">
+        <select className={inputClass} value={shortcut.icon} onChange={(event) => onChange(selected, "icon", event.target.value as HomeButtonIcon)}>
+          {Object.entries(HOME_BUTTON_ICONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </Field>
+      <div className="grid grid-cols-3 gap-2">
+        <Field label="Fond"><ColorInput compact value={shortcut.backgroundColor} onChange={(value) => onChange(selected, "backgroundColor", value)} /></Field>
+        <Field label="Texte"><ColorInput compact value={shortcut.textColor} onChange={(value) => onChange(selected, "textColor", value)} /></Field>
+        <Field label="Couleur icône"><ColorInput compact value={shortcut.iconColor} onChange={(value) => onChange(selected, "iconColor", value)} /></Field>
+      </div>
+      <Field label="Ombre">
+        <TextInput value={shortcut.shadowColor} onChange={(value) => onChange(selected, "shadowColor", value)} />
+      </Field>
     </Card>
   )
 }

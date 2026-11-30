@@ -10,21 +10,46 @@ export const MAP_POINT_TYPES = [
   { value: "show", label: "Spectacles", shortLabel: "Show" },
 ] as const
 
-export const HOME_BUTTONS = [
-  { key: "attractions", label: "Attractions", href: "/attractions" },
-  { key: "map", label: "Plan du parc", href: "/carte" },
-  { key: "programme", label: "Programme", href: "/programme" },
-  { key: "horaires", label: "Horaires", href: "/horaires" },
-] as const
+export const RESTAURANT_MAP_HASH = "#restaurants"
+export const TICKETING_URL = "https://www.larecredes3cures.com/billets-et-reservations/"
+
+export const HOME_BUTTONS = {
+  map: { label: "Plan du parc", href: "/carte", icon: "map" },
+  horaires: { label: "Horaires", href: "/horaires", icon: "calendar" },
+  programme: { label: "Programme", href: "/programme", icon: "show" },
+  billetterie: { label: "Billetterie", href: TICKETING_URL, icon: "ticket" },
+  attractions: { label: "Nos attractions", href: "/attractions", icon: "star" },
+  restauration: { label: "Restauration", href: `/carte${RESTAURANT_MAP_HASH}`, icon: "food" },
+} as const
+
+export const HOME_BUTTON_ICONS = {
+  map: "Plan",
+  calendar: "Calendrier",
+  show: "Spectacle",
+  ticket: "Billet",
+  star: "Étoile",
+  food: "Couverts",
+  compass: "Boussole",
+  ferris: "Grande roue",
+  clock: "Horloge",
+  iceCream: "Glace",
+  info: "Information",
+} as const
 
 export type MapPointType = (typeof MAP_POINT_TYPES)[number]["value"]
-export type HomeButtonKey = (typeof HOME_BUTTONS)[number]["key"]
+export type HomeButtonKey = keyof typeof HOME_BUTTONS
+export type HomeButtonIcon = keyof typeof HOME_BUTTON_ICONS
+export type HomeDecoration = "none" | "snow" | "leaves" | "sparkles"
+
+export const HOME_BUTTON_ORDER = Object.keys(HOME_BUTTONS) as HomeButtonKey[]
 
 export type HomeButtonAppearance = {
   label: string
   backgroundColor: string
   shadowColor: string
   textColor: string
+  icon: HomeButtonIcon
+  iconColor: string
 }
 
 export type FontChoice = "system" | "rounded" | "serif" | "mono"
@@ -56,6 +81,8 @@ export type AppearanceSettings = {
     backgroundFrom: string
     backgroundVia: string
     backgroundTo: string
+    backgroundImageUrl: string
+    decoration: HomeDecoration
     eyebrowColor: string
     titleColor: string
     subtitleColor: string
@@ -74,6 +101,7 @@ export type AppearanceSettings = {
       logo: HomeElementAppearance
     }
     buttons: Record<HomeButtonKey, HomeButtonAppearance>
+    buttonOrder: HomeButtonKey[]
   }
   map: {
     attractionIconUrl: string
@@ -82,14 +110,33 @@ export type AppearanceSettings = {
   }
 }
 
+type AppearanceOverrides = Omit<Partial<AppearanceSettings>, "home"> & {
+  home?: Omit<Partial<AppearanceSettings["home"]>, "buttons"> & {
+    buttons?: Partial<Record<HomeButtonKey, Partial<HomeButtonAppearance>>>
+  }
+}
+
+const DEFAULT_BUTTON_STYLE = {
+  backgroundColor: "#fff2d7",
+  shadowColor: "rgba(7,24,53,0.34)",
+  textColor: "#1c2631",
+  iconColor: "#a72923",
+}
+
+function buttonRecord<T>(getValue: (key: HomeButtonKey) => T) {
+  return Object.fromEntries(HOME_BUTTON_ORDER.map((key) => [key, getValue(key)])) as Record<HomeButtonKey, T>
+}
+
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   home: {
     eyebrowText: "Guide du parc",
     title: "Bienvenue à la Récré !",
     subtitle: "Préparez votre journée en famille.",
-    backgroundFrom: "#38bdf8",
-    backgroundVia: "#2563eb",
-    backgroundTo: "#312e81",
+    backgroundFrom: "#123363",
+    backgroundVia: "#1764a1",
+    backgroundTo: "#188679",
+    backgroundImageUrl: "",
+    decoration: "none",
     eyebrowColor: "#fef08a",
     titleColor: "#ffffff",
     subtitleColor: "#eff6ff",
@@ -132,32 +179,12 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
         scale: 1,
       },
     },
-    buttons: {
-      attractions: {
-        label: "Attractions",
-        backgroundColor: "#ec4899",
-        shadowColor: "rgba(131,24,67,0.3)",
-        textColor: "#ffffff",
-      },
-      map: {
-        label: "Plan du parc",
-        backgroundColor: "#10b981",
-        shadowColor: "rgba(6,78,59,0.3)",
-        textColor: "#ffffff",
-      },
-      programme: {
-        label: "Programme",
-        backgroundColor: "#f97316",
-        shadowColor: "rgba(124,45,18,0.3)",
-        textColor: "#ffffff",
-      },
-      horaires: {
-        label: "Horaires",
-        backgroundColor: "#0ea5e9",
-        shadowColor: "rgba(12,74,110,0.3)",
-        textColor: "#ffffff",
-      },
-    },
+    buttons: buttonRecord((key) => ({
+      ...DEFAULT_BUTTON_STYLE,
+      label: HOME_BUTTONS[key].label,
+      icon: HOME_BUTTONS[key].icon,
+    })),
+    buttonOrder: HOME_BUTTON_ORDER,
   },
   map: {
     attractionIconUrl: "/attraction-map-icon.png",
@@ -193,9 +220,9 @@ function mergeRecord<T extends Record<string, any>>(
 }
 
 export function mergeAppearanceSettings(
-  settings?: Partial<AppearanceSettings> | null
+  settings?: AppearanceOverrides | null
 ): AppearanceSettings {
-  const home: Partial<AppearanceSettings["home"]> = settings?.home || {}
+  const home = settings?.home || {}
   const map: Partial<AppearanceSettings["map"]> = settings?.map || {}
 
   return {
@@ -228,24 +255,24 @@ export function mergeAppearanceSettings(
           ...home.layout?.logo,
         },
       },
-      buttons: {
-        attractions: {
-          ...DEFAULT_APPEARANCE_SETTINGS.home.buttons.attractions,
-          ...home.buttons?.attractions,
-        },
-        map: {
-          ...DEFAULT_APPEARANCE_SETTINGS.home.buttons.map,
-          ...home.buttons?.map,
-        },
-        programme: {
-          ...DEFAULT_APPEARANCE_SETTINGS.home.buttons.programme,
-          ...home.buttons?.programme,
-        },
-        horaires: {
-          ...DEFAULT_APPEARANCE_SETTINGS.home.buttons.horaires,
-          ...home.buttons?.horaires,
-        },
-      },
+      backgroundImageUrl: home.backgroundImageUrl ?? "",
+      decoration: home.decoration === "snow" || home.decoration === "leaves" || home.decoration === "sparkles"
+        ? home.decoration
+        : "none",
+      buttons: buttonRecord((key) => {
+        const defaults = DEFAULT_APPEARANCE_SETTINGS.home.buttons[key]
+        const custom = home.buttons?.[key]
+
+        return {
+          ...defaults,
+          ...custom,
+          icon: custom?.icon && Object.hasOwn(HOME_BUTTON_ICONS, custom.icon)
+            ? custom.icon
+            : defaults.icon,
+          iconColor: custom?.iconColor || custom?.textColor || defaults.iconColor,
+        }
+      }),
+      buttonOrder: normalizeHomeButtonOrder(home.buttonOrder),
     },
     map: {
       ...DEFAULT_APPEARANCE_SETTINGS.map,
@@ -260,6 +287,21 @@ export function mergeAppearanceSettings(
       ),
     },
   }
+}
+
+export function normalizeHomeButtonOrder(order?: unknown) {
+  const known = new Set<string>(HOME_BUTTON_ORDER)
+  const usable = Array.isArray(order)
+    ? order.filter((key): key is HomeButtonKey => typeof key === "string" && known.has(key))
+    : []
+
+  return [...new Set([...usable, ...HOME_BUTTON_ORDER])]
+}
+
+export function swapHomeButtons(order: HomeButtonKey[], from: HomeButtonKey, to: HomeButtonKey) {
+  if (from === to || !order.includes(from) || !order.includes(to)) return order
+
+  return order.map((key) => (key === from ? to : key === to ? from : key))
 }
 
 export function isDefaultAppearance(settings: AppearanceSettings) {
