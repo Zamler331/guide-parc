@@ -6,10 +6,13 @@ import { useRouter } from "next/navigation"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import HomeLayout, { HomeShortcutFace, homeElementStyle } from "@/components/home/HomeLayout"
 import TodayOpeningCard from "@/components/opening/TodayOpeningCard"
+import HomeBuilderEditor from "./HomeBuilderEditor"
 import Card from "@/components/ui/Card"
 import PrimaryButton from "@/components/ui/PrimaryButton"
 import { saveToCache } from "@/lib/offline-cache"
 import { createSupabaseAuthClient } from "@/lib/supabase-auth-client"
+import { homeBuilderAssetNames, normalizeHomeBuilder } from "@/lib/home-builder"
+import { getHomePreviewUrls } from "@/lib/home-media-library"
 import {
   APPEARANCE_CACHE_KEY,
   AppearanceSettings,
@@ -29,7 +32,7 @@ import {
   swapHomeButtons,
 } from "@/lib/appearance-defaults"
 
-type AppearanceSection = "studio" | "home" | "map"
+type AppearanceSection = "builder" | "studio" | "home" | "map"
 
 type VisualProfileRow = {
   id: string
@@ -71,6 +74,12 @@ function rowToProfile(row: VisualProfileRow): VisualProfile {
   }
 }
 
+function prepareSettings(settings: AppearanceSettings) {
+  const merged = mergeAppearanceSettings(settings)
+  if (merged.home.builder) merged.home.builder = normalizeHomeBuilder(merged.home.builder)
+  return merged
+}
+
 function statusLabel(status: VisualProfileStatus) {
   if (status === "published") return "Publie"
   if (status === "archived") return "Archive"
@@ -103,9 +112,9 @@ export default function AppearanceEditor({
   const [profileList, setProfileList] = useState(initialProfiles)
   const [activeId, setActiveId] = useState(firstProfile.id)
   const [appearance, setAppearance] = useState(() =>
-    mergeAppearanceSettings(firstProfile.settings)
+    prepareSettings(firstProfile.settings)
   )
-  const [section, setSection] = useState<AppearanceSection>("studio")
+  const [section, setSection] = useState<AppearanceSection>("builder")
   const [selectedShortcut, setSelectedShortcut] = useState<HomeButtonKey>("map")
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState("")
@@ -118,7 +127,7 @@ export default function AppearanceEditor({
     if (!nextProfile) return
 
     setActiveId(id)
-    setAppearance(mergeAppearanceSettings(nextProfile.settings))
+    setAppearance(prepareSettings(nextProfile.settings))
     setMessage("")
   }
 
@@ -130,7 +139,7 @@ export default function AppearanceEditor({
         : [profile, ...current]
     })
     setActiveId(profile.id)
-    setAppearance(profile.settings)
+    setAppearance(prepareSettings(profile.settings))
   }
 
   function updateHome<Key extends keyof AppearanceSettings["home"]>(
@@ -238,7 +247,7 @@ export default function AppearanceEditor({
     setMessage("")
 
     const supabase = createSupabaseAuthClient()
-    const nextSettings = mergeAppearanceSettings(appearance)
+    const nextSettings = prepareSettings(appearance)
     const shouldCreateDraft =
       activeProfile.id === "default" || activeProfile.status === "published"
 
@@ -304,7 +313,7 @@ export default function AppearanceEditor({
       .insert({
         name,
         status: "draft",
-        settings: mergeAppearanceSettings(appearance),
+        settings: prepareSettings(appearance),
       })
       .select("id,name,status,settings,created_at,updated_at,published_at")
       .single()) as { data: VisualProfileRow | null; error: any }
@@ -327,16 +336,41 @@ export default function AppearanceEditor({
       return
     }
 
+    const nextSettings = prepareSettings(appearance)
+    const builder = nextSettings.home.builder
+    if (builder?.background.video && !builder.background.image) {
+      setMessage("Choisis une image de remplacement pour la vidéo avant de publier.")
+      return
+    }
+
     setSaving(true)
     setMessage("")
 
+    const assets = homeBuilderAssetNames(builder || null)
+    if (assets.length) {
+      try {
+        const urls = await getHomePreviewUrls(assets)
+        if (assets.some((asset) => !urls[asset])) throw new Error("Media unavailable")
+      } catch {
+        setSaving(false)
+        setMessage("Publication interrompue : au moins un média du profil est indisponible.")
+        return
+      }
+    }
+
     const supabase = createSupabaseAuthClient()
-    await supabase
+    const previous = profileList.find((profile) => profile.status === "published" && profile.id !== activeProfile.id && profile.id !== "default")
+    const { error: unpublishError } = await supabase
       .from("app_visual_profiles")
       .update({ status: "draft", published_at: null })
       .eq("status", "published")
+      .neq("id", activeProfile.id)
 
-    const nextSettings = mergeAppearanceSettings(appearance)
+    if (unpublishError) {
+      setSaving(false)
+      setMessage("Impossible de remplacer le profil publié pour le moment.")
+      return
+    }
     const { data, error } = (await supabase
       .from("app_visual_profiles")
       .update({
@@ -352,7 +386,9 @@ export default function AppearanceEditor({
     setSaving(false)
 
     if (error || !data) {
-      setMessage("Impossible de publier ce profil pour le moment.")
+      const restored = previous ? await supabase.from("app_visual_profiles")
+        .update({ status: "published", published_at: previous.publishedAt }).eq("id", previous.id).eq("status", "draft") : null
+      setMessage(restored?.error ? "La publication a échoué. Vérifie le profil actif avant de réessayer." : "Impossible de publier ce profil pour le moment.")
       return
     }
 
@@ -368,7 +404,7 @@ export default function AppearanceEditor({
     )
     setActiveId(publishedProfile.id)
     setAppearance(publishedProfile.settings)
-    saveToCache(APPEARANCE_CACHE_KEY, publishedProfile.settings)
+    if (!builder) saveToCache(APPEARANCE_CACHE_KEY, publishedProfile.settings)
     setMessage("Profil publie. Il sera utilise par les visiteurs.")
     router.refresh()
   }
@@ -405,8 +441,8 @@ export default function AppearanceEditor({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_23rem] xl:grid-rows-[auto_1fr] xl:items-start">
-      <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
+    <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
         <ProfileBar
           profiles={profileList}
           activeProfile={activeProfile}
@@ -424,25 +460,29 @@ export default function AppearanceEditor({
           </p>
         )}
 
-        <Card className="p-3">
-          <div className="flex gap-2 overflow-x-auto">
+        <div className="flex gap-1 overflow-x-auto border-b border-slate-200 pb-2">
+            <TabButton active={section === "builder"} onClick={() => setSection("builder")}>
+              Constructeur
+            </TabButton>
             <TabButton
               active={section === "studio"}
               onClick={() => setSection("studio")}
             >
-              Studio accueil
+              Mise en page classique
             </TabButton>
             <TabButton active={section === "home"} onClick={() => setSection("home")}>
-              Style accueil
+              Style classique
             </TabButton>
             <TabButton active={section === "map"} onClick={() => setSection("map")}>
-              Carte
+              Icônes de carte
             </TabButton>
-          </div>
-        </Card>
+        </div>
       </div>
 
-      <div className={`min-w-0 space-y-5 ${section === "studio" ? "order-1" : ""} xl:order-none xl:col-start-1 xl:row-start-2`}>
+      {section === "builder" ? (
+        <HomeBuilderEditor key={activeProfile.id} home={appearance.home} onChange={(builder) => updateHome("builder", builder)} disabled={saving} />
+      ) : <div className={`grid gap-5 ${section === "map" ? "" : "xl:grid-cols-[minmax(0,1fr)_23rem]"}`}>
+      <div className="min-w-0 space-y-5">
         {section === "studio" && (
           <StudioForm
             appearance={appearance}
@@ -467,7 +507,7 @@ export default function AppearanceEditor({
         )}
       </div>
 
-      <aside className="min-w-0 space-y-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+      {section !== "map" && <aside className="min-w-0 space-y-4">
         <HomePreview
           appearance={appearance}
           updateHomeElement={updateHomeElement}
@@ -491,7 +531,8 @@ export default function AppearanceEditor({
           </p>
         </Card>
 
-      </aside>
+      </aside>}
+      </div>}
     </div>
   )
 }

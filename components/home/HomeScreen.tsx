@@ -1,14 +1,17 @@
 "use client"
 
-import { useEffect, useState, type MouseEvent } from "react"
+import { useEffect, useMemo, useState, type MouseEvent } from "react"
 import { useAppearance } from "@/components/appearance/AppearanceContext"
 import OfflineTodayOpeningCard from "@/components/opening/OfflineTodayOpeningCard"
 import InstallAppButton from "@/components/pwa/InstallAppButton"
 import { HOME_BUTTONS } from "@/lib/appearance-defaults"
+import { normalizeHomeBuilder } from "@/lib/home-builder"
 import HomeLayout, { HomeShortcutFace } from "./HomeLayout"
+import HomeBuilderCanvas from "./HomeBuilderCanvas"
 
 export default function HomeScreen({ opening }: { opening: any }) {
   const { home } = useAppearance()
+  const builder = useMemo(() => normalizeHomeBuilder(home.builder), [home.builder])
   const [offlineNotice, setOfflineNotice] = useState(false)
 
   useEffect(() => {
@@ -23,21 +26,23 @@ export default function HomeScreen({ opening }: { opening: any }) {
     setOfflineNotice(true)
   }
 
+  const hours = <OfflineTodayOpeningCard opening={opening} />
+  const install = <InstallAppButton />
+  const message = <div role="status">
+    {offlineNotice && (
+      <p className="mx-auto w-fit rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white shadow-lg">
+        La billetterie nécessite une connexion Internet.
+      </p>
+    )}
+  </div>
+
   return (
     <main className="h-full overflow-hidden">
-      <HomeLayout
+      {builder ? <HomeBuilderCanvas builder={builder} hours={hours} install={install} message={message} onTicketing={openTicketing} /> : <HomeLayout
         home={home}
-        status={<OfflineTodayOpeningCard opening={opening} />}
-        install={<InstallAppButton />}
-        message={
-          <div role="status">
-            {offlineNotice && (
-              <p className="mx-auto w-fit rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white shadow-lg">
-                La billetterie nécessite une connexion Internet.
-              </p>
-            )}
-          </div>
-        }
+        status={hours}
+        install={install}
+        message={message}
         renderShortcut={(key) => {
           const isTicketing = key === "billetterie"
           return (
@@ -53,7 +58,7 @@ export default function HomeScreen({ opening }: { opening: any }) {
             </a>
           )
         }}
-      />
+      />}
     </main>
   )
 }

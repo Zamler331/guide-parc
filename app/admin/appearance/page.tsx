@@ -1,5 +1,4 @@
 import AppearanceEditor from "@/components/appearance/AppearanceEditor"
-import PageHeader from "@/components/ui/PageHeader"
 import { getAppearanceSettings } from "@/lib/appearance"
 import {
   getDefaultVisualProfile,
@@ -13,12 +12,8 @@ export default async function AdminAppearancePage() {
     profiles.length > 0 ? profiles : [getDefaultVisualProfile(settings)]
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Apparence"
-        subtitle="Preparer des profils visuels, travailler en brouillon, puis publier quand tout est pret."
-        tone="blue"
-      />
+    <div data-appearance-workspace className="space-y-3">
+      <h1 className="text-2xl font-black text-slate-950">Atelier d’apparence</h1>
 
       <AppearanceEditor settings={settings} profiles={visualProfiles} />
     </div>

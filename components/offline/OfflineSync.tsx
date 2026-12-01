@@ -1,5 +1,8 @@
 "use client"
 
+import { getMediaName, normalizeHomeBuilder } from "@/lib/home-builder"
+import { saveHomeBuilderMedia } from "@/lib/home-media-cache"
+
 import { useEffect, useState } from "react"
 import { saveToCache } from "@/lib/offline-cache"
 import {
@@ -120,6 +123,7 @@ export default function OfflineSync() {
 
   useEffect(() => {
     async function syncData() {
+      if (!navigator.onLine) return
       try {
         const today = getTodayKey()
         const year = today.slice(0, 4)
@@ -226,6 +230,7 @@ export default function OfflineSync() {
         const appearanceData = mergeAppearanceSettings(
           appearance.data?.settings
         )
+        const builder = normalizeHomeBuilder(appearanceData.home.builder)
 
         await Promise.allSettled([
           saveOfflinePage("/"),
@@ -251,7 +256,7 @@ export default function OfflineSync() {
 ).map((slug: string) => saveOfflinePage(`/programme/${slug}`)),
         ])
 
-        await saveRemoteImagesOffline([
+        const [builderMediaReady] = await Promise.all([saveHomeBuilderMedia(builder), saveRemoteImagesOffline([
           appearanceData.home.backgroundImageUrl,
           appearanceData.home.mascotImageUrl,
           appearanceData.home.logoImageUrl,
@@ -259,14 +264,20 @@ export default function OfflineSync() {
           ...Object.values(appearanceData.map.pointIcons),
           ...attractionsData.map((attraction: any) => attraction.image_url),
           ...showTimesData.map((time: any) => time.show?.image_url),
-        ])
+          ...[builder?.background.image, ...(builder?.blocks.filter((block) => block.kind === "image").map((block) => block.image) || [])]
+            .filter((path): path is string => !!path && !getMediaName(path)),
+        ])])
+
+        if (!navigator.onLine) return
 
         saveToCache("attractions", attractionsData)
         saveToCache("map_points", mapPointsData)
         saveToCache("practical_infos", infos.data || [])
         saveToCache("shows", showTimesData)
         saveToCache("alerts", alerts.data || [])
-        saveToCache(APPEARANCE_CACHE_KEY, appearanceData)
+        if (builderMediaReady && !appearance.error && appearance.data) {
+          saveToCache(APPEARANCE_CACHE_KEY, appearanceData)
+        }
         saveToCache("opening_days", openingDaysData)
         saveToCache(
           "today_opening",

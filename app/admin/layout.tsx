@@ -21,8 +21,8 @@ export default function AdminLayout({
 }) {
   return (
     <div className="min-h-screen bg-gray-100 text-gray-900">
-      <div className="mx-auto flex min-h-screen w-full max-w-7xl">
-        <aside className="hidden w-72 shrink-0 border-r bg-white p-5 md:block">
+      <div className="group/admin mx-auto flex min-h-screen w-full max-w-7xl has-[[data-appearance-workspace]]:max-w-[108rem]">
+        <aside className="hidden w-72 shrink-0 border-r bg-white p-5 md:block group-has-[[data-appearance-workspace]]/admin:w-52 group-has-[[data-appearance-workspace]]/admin:p-3">
           <div className="mb-8">
             <p className="text-sm text-gray-500">Interface admin</p>
             <h1 className="text-2xl font-black">Guide Parc</h1>
@@ -73,7 +73,7 @@ export default function AdminLayout({
             </nav>
           </header>
 
-          <main className="flex-1 p-4 md:p-8">{children}</main>
+          <main className="flex-1 p-4 md:p-8 group-has-[[data-appearance-workspace]]/admin:md:p-4">{children}</main>
         </div>
       </div>
     </div>

@@ -1,0 +1,52 @@
+.canvas {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #123363;
+}
+
+.backdrop, .scrim {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.scrim { background-color: #000; }
+.block { position: absolute; border-radius: 6px; }
+.block[data-editing] { cursor: move; touch-action: none; user-select: none; outline: 1px dashed rgb(255 255 255 / 55%); }
+.block[data-editing]:hover, .block[data-editing]:focus-visible, .block[data-selected] { outline: 2px solid #67e8f9; }
+.block[data-editing] .content { pointer-events: none; }
+
+.content {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.content > img { width: 100%; height: 100%; min-height: 0; }
+.link, .text { width: 100%; overflow-wrap: anywhere; padding-inline: 5px; line-height: 1.15; }
+
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  padding-block: 4px;
+  text-align: center;
+}
+
+.link:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.link svg { flex: none; }
+.handle { position: absolute; right: 0; bottom: 0; width: 15px; height: 15px; background: #67e8f9; border: 1px solid #0e7490; cursor: nwse-resize; touch-action: none; }
+.play { position: absolute; right: 6px; top: 6px; z-index: 40; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: rgb(0 0 0 / 72%); color: white; }
+.notice { position: absolute; z-index: 41; inset: 10px 12px auto; text-align: center; pointer-events: none; }

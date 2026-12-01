@@ -15,7 +15,7 @@ import styles from "./HomeLayout.module.css"
 type HomeAppearance = AppearanceSettings["home"]
 type HomeBlock = keyof HomeAppearance["layout"]
 
-const shortcutIcons = {
+export const shortcutIcons = {
   map: MapPinned,
   calendar: CalendarDays,
   show: Theater,

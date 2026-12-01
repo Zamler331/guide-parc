@@ -1,3 +1,5 @@
+import type { HomeBuilder } from "./home-builder"
+
 export const APPEARANCE_CACHE_KEY = "appearance_settings"
 
 export const MAP_POINT_TYPES = [
@@ -102,6 +104,7 @@ export type AppearanceSettings = {
     }
     buttons: Record<HomeButtonKey, HomeButtonAppearance>
     buttonOrder: HomeButtonKey[]
+    builder?: HomeBuilder | null
   }
   map: {
     attractionIconUrl: string
